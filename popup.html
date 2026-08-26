@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gemini Hebrew RTL Fix</title>
+<style>
+  /* Extension-page CSP forbids inline scripts, not inline styles - the
+     logic lives in popup.js, the look can live here. */
+  :root {
+    --bg: #ffffff;
+    --fg: #1f1f1f;
+    --muted: #5f6368;
+    --card: #f1f3f4;
+    --accent1: #4285f4;
+    --accent2: #9b72cb;
+    --track-off: #dadce0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1f1f1f;
+      --fg: #e8eaed;
+      --muted: #9aa0a6;
+      --card: #2d2f31;
+      --track-off: #5f6368;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 300px;
+    background: var(--bg);
+    color: var(--fg);
+    font: 13px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    padding: 14px 14px 12px;
+  }
+
+  header { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 34px; height: 34px; flex: none; border-radius: 8px; }
+  .titles { flex: 1; min-width: 0; }
+  h1 { font-size: 14px; font-weight: 600; letter-spacing: 0.1px; }
+  .sub { font-size: 11px; color: var(--muted); }
+
+  /* The on/off switch: a checkbox drawn as a sliding track + knob. */
+  .switch { position: relative; flex: none; cursor: pointer; }
+  .switch input {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0;
+  }
+  .track {
+    display: block; width: 44px; height: 24px; border-radius: 12px;
+    background: var(--track-off); transition: background 0.18s ease;
+  }
+  .knob {
+    position: absolute; top: 2px; left: 2px; width: 20px; height: 20px;
+    border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    transition: transform 0.18s ease;
+  }
+  .switch input:checked + .track {
+    background: linear-gradient(90deg, var(--accent1), var(--accent2));
+  }
+  .switch input:checked + .track .knob { transform: translateX(20px); }
+  .switch input:focus-visible + .track {
+    outline: 2px solid var(--accent1); outline-offset: 2px;
+  }
+
+  /* Mini conversation preview: the Hebrew line is REAL text whose dir
+     attribute follows the toggle, so the popup itself demonstrates the
+     bug (off: question mark strands on the wrong side) and the fix. */
+  .preview { margin: 14px 0 10px; display: grid; gap: 6px; }
+  .bubble { background: var(--card); border-radius: 12px; padding: 8px 10px; }
+  .line { display: block; unicode-bidi: isolate; text-align: start; }
+  .he { font-size: 13px; }
+  .en { font-size: 12px; color: var(--muted); }
+  body.off .preview { opacity: 0.55; }
+
+  footer {
+    margin-top: 10px; padding-top: 8px;
+    border-top: 1px solid var(--card);
+    font-size: 10.5px; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+  <header>
+    <img class="logo" src="icons/icon128.png" alt="">
+    <div class="titles">
+      <h1>Hebrew RTL Fix</h1>
+      <p class="sub">for Gemini</p>
+    </div>
+    <label class="switch" aria-label="Fix Hebrew text direction on Gemini">
+      <input type="checkbox" id="toggle">
+      <span class="track"><span class="knob"></span></span>
+    </label>
+  </header>
+
+  <section class="preview" aria-hidden="true">
+    <div class="bubble">
+      <span class="line he" id="heLine" lang="he" dir="rtl">איך שומרים על שיער בריא?</span>
+    </div>
+    <div class="bubble">
+      <span class="line en" dir="ltr">English answers stay exactly as they are.</span>
+    </div>
+  </section>
+
+  <footer>Applies instantly to open Gemini tabs - no reload needed.</footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

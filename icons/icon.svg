@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Source art for the toolbar icons. iOS-style: plain white aleph on a
+       black rounded square (corner radius ~22% of size, like an iOS app
+       icon). Placement is computed from the glyph's measured ink box
+       (canvas measureText: ascent 0.518em, ink center +0.012em of anchor)
+       so the aleph's INK is dead-centered at (64, 64) with 62px height:
+       font-size 120, baseline y = 64 + 62/2 = 95.1, x = 64 - 1.5 = 62.5.
+       Regenerate the PNGs with headless Chrome + sips (README). -->
+  <rect width="128" height="128" rx="29" fill="#000000"/>
+  <text x="62.5" y="95.1" font-size="120"
+        font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif"
+        font-weight="500" fill="#ffffff" text-anchor="middle">&#x5D0;</text>
+</svg>

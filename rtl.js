@@ -1,0 +1,228 @@
+/*
+  Gemini Hebrew RTL Fix - rtl.js
+  Stamps an EXPLICIT dir="rtl"/"ltr" decided from each block's own text;
+  rtl.css defers to [dir] blocks, so the two layers always agree. CSS
+  cannot move list markers, table columns, or the blockquote bar, and
+  dir="auto" is unusable: its first-strong search skips [dir] descendants
+  (a stamped list of stamped items resolves LTR), reads English inside
+  isolated code spans, and flips Hebrew lines opening with a Latin term.
+
+  On/off: the popup writes {enabled} to chrome.storage.local. Disabling
+  removes every stamp and sets data-ghrf-off on <html>, which gates every
+  rtl.css rule - the page returns to exactly what Gemini rendered, live,
+  no reload. Re-enabling reverses both, also live.
+*/
+(function () {
+  "use strict";
+
+  // Double-injection guard (extension reloads can inject twice).
+  if (window.__geminiHebrewRtlFixLoaded) return;
+  window.__geminiHebrewRtlFixLoaded = true;
+
+  // Blocks that get an explicit dir. ul/ol/table on purpose: gutter,
+  // markers, column order follow the CONTAINER. Never add pre/textarea.
+  var BLOCK_SELECTOR =
+    "p, li, ul, ol, h1, h2, h3, h4, h5, h6, table, td, th, blockquote";
+  // Containers to stamp inside; <main> is the everything-renamed fallback.
+  // The composer is NOT stamped (Quill wipes attrs; rtl.css covers it).
+  var SCOPE_SELECTOR =
+    "message-content, .model-response-text, .markdown, user-query, .query-text";
+  var FALLBACK_SCOPE = "main";
+  // Never stamp inside these; their text is ignored too (code/math LTR).
+  var EXCLUDE_CLOSEST =
+    "pre, code, code-block, .code-block, .katex, .math-block, .math-inline, [data-math]";
+
+  // Strong-direction characters; digits/punctuation are bidi-weak.
+  var RTL_CHARS = /[\u0590-\u08FF\u200F\uFB1D-\uFDFD\uFE70-\uFEFC]/g;
+  var LTR_CHARS = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/g;
+  // Marks our stamps: ours get re-decided later; Gemini's never touched.
+  var STAMP_MARK = "data-ghrf";
+  // On <html> this gates every rtl.css rule: set = extension plays dead.
+  var OFF_ATTR = "data-ghrf-off";
+
+  // Majority vote over effective text (minus code/math), not first-strong:
+  // "**Minoxidil** - <Hebrew>" stays RTL; RTL wins at >= 40% of strong
+  // chars. No Hebrew -> null: left unstamped, keeps the page default.
+  function decideDir(el) {
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    var text = "";
+    for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+      var parent = node.parentElement; // el itself is never inside code
+      if (parent && parent.closest(EXCLUDE_CLOSEST)) continue;
+      text += node.nodeValue;
+    }
+    var rtl = (text.match(RTL_CHARS) || []).length;
+    if (rtl === 0) return null;
+    var ltr = (text.match(LTR_CHARS) || []).length;
+    return rtl * 3 >= ltr * 2 ? "rtl" : "ltr";
+  }
+
+  function stamp(el) {
+    if (el.closest(EXCLUDE_CLOSEST)) return;
+    // Respect the site's own direction; only ever rewrite our own.
+    if (el.hasAttribute("dir") && !el.hasAttribute(STAMP_MARK)) return;
+    var dir = decideDir(el);
+    if (dir === null) {
+      if (!el.hasAttribute(STAMP_MARK)) return;
+      el.removeAttribute("dir");
+      el.removeAttribute(STAMP_MARK);
+    } else if (el.getAttribute("dir") !== dir) {
+      el.setAttribute("dir", dir);
+      el.setAttribute(STAMP_MARK, "");
+    }
+  }
+
+  function stampIn(root) {
+    if (root.matches(BLOCK_SELECTOR)) stamp(root);
+    var blocks = root.querySelectorAll(BLOCK_SELECTOR);
+    for (var i = 0; i < blocks.length; i++) stamp(blocks[i]);
+  }
+
+  // Streamed text can flip an enclosing block's balance - re-decide it.
+  function stampAncestors(el) {
+    for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (p.matches(BLOCK_SELECTOR)) stamp(p);
+    }
+  }
+
+  var scopeSeen = false;
+  function inScope(el) {
+    if (el.closest(SCOPE_SELECTOR)) return (scopeSeen = true);
+    if (!scopeSeen) scopeSeen = !!document.querySelector(SCOPE_SELECTOR);
+    return !scopeSeen && !!el.closest(FALLBACK_SCOPE); // wide net iff renamed
+  }
+
+  // Full pass, on enable; nested scope roots skipped (outermost covers).
+  function scan() {
+    var roots = document.querySelectorAll(SCOPE_SELECTOR);
+    for (var i = 0; i < roots.length; i++) {
+      var up = roots[i].parentElement;
+      if (!(up && up.closest(SCOPE_SELECTOR))) stampIn(roots[i]);
+    }
+    if (roots.length > 0) scopeSeen = true;
+    var main = !roots.length && document.querySelector(FALLBACK_SCOPE);
+    if (main) stampIn(main);
+  }
+
+  // Teardown shared by disable() and the orphan branch: strip our stamp
+  // from one element / from every stamped element still in the document.
+  function unstamp(el) {
+    el.removeAttribute("dir");
+    el.removeAttribute(STAMP_MARK);
+  }
+  function unstampAll() {
+    var stamped = document.querySelectorAll("[" + STAMP_MARK + "]");
+    for (var i = 0; i < stamped.length; i++) unstamp(stamped[i]);
+  }
+
+  // Gemini streams CUMULATIVE snapshots (Angular REPLACES nodes per frame;
+  // the CSS baseline hides the stamp gap). Restamp only subtrees named by
+  // mutation records, once per animation frame - a full rescan per churn
+  // frame scales with conversation length. Attributes are not observed,
+  // so our own setAttribute can never retrigger: no feedback loop.
+  var pending = new Set(), flushScheduled = false;
+  var active = false; // mirrors the stored {enabled} flag
+
+  function onMutations(records) {
+    // Orphan teardown: reload/update/uninstall leaves this copy running
+    // until tab reload; chrome.runtime.id dies with the context, so stop.
+    if (!(typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id)) {
+      observer.disconnect();
+      pending.clear();
+      // Chrome pulled our CSS the moment the old version unloaded; drop
+      // the stamps too, or code nested in stamped blocks loses rule 4's
+      // ltr shield and inherits direction:rtl until the tab reloads.
+      unstampAll();
+      return;
+    }
+    // Janitor while off: disable()'s sweep cannot see stamped nodes that
+    // were detached at that instant, so strip any Gemini reattaches -
+    // otherwise they render RTL with the extension off until re-enable.
+    if (!active) {
+      for (var r = 0; r < records.length; r++) {
+        var nodes = records[r].addedNodes;
+        for (var n = 0; n < nodes.length; n++) {
+          var el = nodes[n];
+          if (el.nodeType !== 1) continue;
+          if (el.hasAttribute(STAMP_MARK)) unstamp(el);
+          var marked = el.querySelectorAll("[" + STAMP_MARK + "]");
+          for (var m = 0; m < marked.length; m++) unstamp(marked[m]);
+        }
+      }
+      return;
+    }
+    for (var i = 0; i < records.length; i++) {
+      var added = records[i].addedNodes;
+      for (var j = 0; j < added.length; j++) {
+        // A bare text append can flip its parent block - queue the target.
+        pending.add(added[j].nodeType === 1 ? added[j] : records[i].target);
+      }
+    }
+    if (pending.size > 0 && !flushScheduled) {
+      flushScheduled = true;
+      requestAnimationFrame(flush);
+    }
+  }
+
+  function flush() {
+    flushScheduled = false;
+    // Disabled between schedule and frame: drop the batch, stamps are
+    // already being removed by disable().
+    if (!active) { pending = new Set(); return; }
+    var roots = pending; pending = new Set();
+    roots.forEach(function (root) {
+      if (root.nodeType !== 1 || !root.isConnected) return;
+      if (inScope(root)) {
+        stampIn(root);
+        stampAncestors(root);
+      } else {
+        var inner = root.querySelectorAll(SCOPE_SELECTOR); // message landed?
+        for (var i = 0; i < inner.length; i++) stampIn(inner[i]);
+        if (inner.length > 0) scopeSeen = true;
+      }
+    });
+  }
+
+  var observer = new MutationObserver(onMutations);
+
+  function enable() {
+    if (active) return;
+    active = true;
+    document.documentElement.removeAttribute(OFF_ATTR);
+    scan(); // catch everything rendered while we were off
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  function disable() {
+    // Gate the CSS first so the page reverts in one frame even while the
+    // stamp removal below is still walking the DOM.
+    document.documentElement.setAttribute(OFF_ATTR, "");
+    if (!active) return;
+    active = false;
+    // The observer stays connected: with !active, onMutations runs in
+    // janitor-only mode to catch stamped nodes reattached while off.
+    pending = new Set();
+    // Hand the page back exactly as Gemini rendered it.
+    unstampAll();
+  }
+
+  function boot() {
+    // Until this async read lands the CSS baseline is briefly visible on
+    // a disabled install - milliseconds, and only when disabled.
+    chrome.storage.local.get({ enabled: true }, function (s) {
+      // Hard get() failure hands the callback undefined + lastError;
+      // fail toward the declared default (enabled) instead of throwing.
+      if (chrome.runtime.lastError || !s) { enable(); return; }
+      if (s.enabled) enable(); else disable();
+    });
+    // The popup writes {enabled}; react live in every open Gemini tab.
+    chrome.storage.onChanged.addListener(function (changes, area) {
+      if (area !== "local" || !changes.enabled) return;
+      if (changes.enabled.newValue) enable(); else disable();
+    });
+  }
+
+  // run_at "document_idle" guarantees body exists; stay defensive.
+  if (document.body) boot();
+  else document.addEventListener("DOMContentLoaded", boot);
+})();
