@@ -79,6 +79,30 @@ the site rendered. Per-site switches persist in `chrome.storage.local.sites`
 (a site missing from that map defaults on); each tab activates only when the
 master flag and its own site flag are both on.
 
+## Edge cases
+
+Bidi is full of traps, so the direction decision is deliberately careful:
+
+- A pure-English message (even one ending in "?" or "!", or wrapped in
+  quotes/parentheses, or led by an emoji) is left untouched and reads
+  left-to-right - the trailing punctuation stays on the right. This holds
+  even on a site whose whole UI is in Hebrew (document root `dir="rtl"`),
+  where a naive rule would flip the "?" to the wrong side.
+- The language vote ignores URLs and email addresses, so a mostly-Hebrew
+  sentence that happens to contain a long link still reads right-to-left
+  (the link renders as an in-place left-to-right island).
+- Each block is judged by its own text: a nested sub-list or table does not
+  drag its parent bullet's direction around, and list/table containers take
+  their direction from their items/cells.
+- Numbers, dates, and inline code keep their internal left-to-right order
+  inside Hebrew text.
+
+Known limitation: while you are TYPING a mostly-Hebrew message that starts
+with an English word, the input box may show it left-to-right until you send
+it (the sent message renders correctly). The composer is styled with CSS
+only, on purpose, to avoid fighting the sites' rich-text editors; the sent
+bubble always gets the full treatment.
+
 ## Customization
 
 - Add another site: add its URL pattern to `content_scripts[0].matches` in

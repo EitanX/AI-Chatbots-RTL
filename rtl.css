@@ -157,20 +157,24 @@ html:not([data-ghrf-off]) table[dir="rtl"] :is(td, th):not([dir]) {
 }
 
 /* -------------------------------------------------------------------
-   5b. Same ragged-edge problem, two more shapes: a digits/symbols-only
-       <li> in an RTL-stamped list (rtl.js leaves it unstamped, same as a
-       table cell above, since digits carry no strong character), and any
-       no-strong-char block sitting directly under a document whose root
-       the SITE itself marks dir="rtl" (e.g. Copilot's Hebrew UI locale -
-       no rtl.js stamp involved at all). Both would otherwise fall back to
-       plaintext's LTR default and visibly detach from their RTL siblings;
-       dropping plaintext here makes them follow the ambient direction
-       instead, same fix as rule 5.
+   5b. Same ragged-edge problem, one more shape: a digits/symbols-only <li>
+       in an RTL-stamped list (rtl.js leaves it unstamped, same as a table
+       cell above, since digits carry no strong character). It would
+       otherwise fall back to plaintext's LTR default and detach from its
+       RTL siblings; dropping plaintext makes it follow the list direction.
+
+       NOTE: there is deliberately NO blanket rule for no-dir blocks under a
+       site's own html[dir="rtl"] root. Such a rule (unicode-bidi:isolate on
+       every p/li/h/blockquote) also catches PURE-ENGLISH blocks - the
+       stamper never marks them (no Hebrew), so they stay [dir]-less - and
+       isolate + inherited direction:rtl flips their trailing punctuation to
+       the wrong side ("How are you?" -> "?How are you"). Leaving those
+       blocks on rtl.css's plaintext (rule 2) resolves English LTR correctly
+       even inside an RTL-rooted page. The only cost is a rare standalone
+       digit-only PARAGRAPH under such a root aligning LTR instead of
+       following the ambient RTL - negligible next to breaking English.
    ------------------------------------------------------------------- */
 html:not([data-ghrf-off]) :is(ul, ol)[dir="rtl"] li:not([dir]) {
-  unicode-bidi: isolate !important;
-}
-html:not([data-ghrf-off])[dir="rtl"] :is(p, li, h1, h2, h3, h4, h5, h6, blockquote):not([dir]) {
   unicode-bidi: isolate !important;
 }
 

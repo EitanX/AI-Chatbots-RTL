@@ -15,6 +15,7 @@ var SITES = (typeof GHRF_SITES !== "undefined" && GHRF_SITES) || [];
 
 var toggle = document.getElementById("toggle");
 var heLine = document.getElementById("heLine");
+var sitesPanel = document.getElementById("sitesPanel");
 var siteList = document.getElementById("siteList");
 var siteCount = document.getElementById("siteCount");
 
@@ -28,6 +29,13 @@ function siteOn(id) {
 function renderMaster() {
   toggle.checked = state.enabled;
   document.body.classList.toggle("off", !state.enabled);
+  // Opacity alone is a visual cue only: pointer-events:none (in CSS) stops
+  // mouse hit-testing but not keyboard activation (Space on a focused
+  // checkbox, or on <summary> to expand <details>), which would otherwise
+  // read as fully disabled yet still write to storage. inert removes the
+  // whole subtree from hit-testing AND the focus/AT tree for every input
+  // modality, matching the "nothing runs while master is off" framing.
+  sitesPanel.inert = !state.enabled;
   // The preview line demonstrates the artifact: under LTR the question mark
   // strands on the wrong side of the Hebrew sentence.
   heLine.setAttribute("dir", state.enabled ? "rtl" : "ltr");
@@ -75,9 +83,19 @@ function buildSiteList() {
 
 function onSiteChange(e) {
   var id = e.target.getAttribute("data-site");
-  state.sites[id] = e.target.checked; // store explicit true/false
-  chrome.storage.local.set({ sites: state.sites });
-  renderCount();
+  var val = e.target.checked; // store explicit true/false
+  // Re-read before writing: two popup instances (e.g. "Inspect popup" left
+  // open plus a normal popup) each hold their own stale `state.sites`
+  // mirror, so writing that cached copy wholesale can clobber a concurrent
+  // toggle made in the other instance. Merging into a freshly-read map
+  // keeps each write scoped to the one id actually being changed.
+  chrome.storage.local.get({ sites: {} }, function (s) {
+    var sites = (!chrome.runtime.lastError && s && s.sites) || {};
+    sites[id] = val;
+    state.sites = sites;
+    chrome.storage.local.set({ sites: sites });
+    renderCount();
+  });
 }
 
 toggle.addEventListener("change", function () {

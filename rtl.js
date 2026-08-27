@@ -62,18 +62,39 @@
   var STAMP_MARK = "data-ghrf";
   // On <html> this gates every rtl.css rule: set = extension plays dead.
   var OFF_ATTR = "data-ghrf-off";
+  // Containers hold no meaningful direct text - their direction comes from
+  // ALL descendant text. Every other block is a "leaf" that decides from its
+  // OWN text only, so a nested sub-list/table (stamped on its own) cannot
+  // hijack the outer block's direction.
+  var CONTAINER_SELECTOR = "ul, ol, table";
+  // URL / email / handle runs are LTR islands whose letters say nothing about
+  // the surrounding sentence's language - drop them from the vote (like
+  // EXCLUDE_CLOSEST drops code/math), or a single URL flips a Hebrew line LTR.
+  var ISLAND_RE = /https?:\/\/\S+|www\.\S+|\S+@\S+\.\S+/gi;
 
-  // Majority vote over effective text (minus code/math), not first-strong:
-  // "**Minoxidil** - <Hebrew>" stays RTL; RTL wins at >= 40% of strong
-  // chars. No Hebrew -> null: left unstamped, keeps the page default.
+  // Majority vote over effective text (minus code/math and URL/email
+  // islands), not first-strong: "**Minoxidil** - <Hebrew>" stays RTL; RTL
+  // wins at >= 40% of strong chars. No Hebrew -> null: left unstamped, keeps
+  // the page default.
   function decideDir(el) {
+    var aggregate = el.matches(CONTAINER_SELECTOR); // ul/ol/table: all text
     var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     var text = "";
     for (var node = walker.nextNode(); node; node = walker.nextNode()) {
       var parent = node.parentElement; // el itself is never inside code
       if (parent && parent.closest(EXCLUDE_CLOSEST)) continue;
+      // Leaf block: ignore text inside a nested block descendant - that block
+      // gets its own stamp and must not sway this one's direction.
+      if (!aggregate) {
+        var nested = false;
+        for (var a = parent; a && a !== el; a = a.parentElement) {
+          if (a.matches(BLOCK_SELECTOR)) { nested = true; break; }
+        }
+        if (nested) continue;
+      }
       text += node.nodeValue;
     }
+    text = text.replace(ISLAND_RE, " "); // URL/email islands do not vote
     var rtl = (text.match(RTL_CHARS) || []).length;
     if (rtl === 0) return null;
     var ltr = (text.match(LTR_CHARS) || []).length;
