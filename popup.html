@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gemini Hebrew RTL Fix</title>
+<title>Hebrew RTL Fix for AI Chats</title>
 <style>
   /* Extension-page CSP forbids inline scripts, not inline styles - the
      logic lives in popup.js, the look can live here. */
@@ -72,6 +72,37 @@
   .en { font-size: 12px; color: var(--muted); }
   body.off .preview { opacity: 0.55; }
 
+  /* Small switch variant for the per-site rows. */
+  .switch.sm .track { width: 36px; height: 20px; border-radius: 10px; }
+  .switch.sm .knob { width: 16px; height: 16px; }
+  .switch.sm input:checked + .track .knob { transform: translateX(16px); }
+
+  /* Expandable per-site section (native <details> for free a11y). */
+  .sites { border-top: 1px solid var(--card); }
+  .sites > summary {
+    list-style: none; cursor: pointer; user-select: none;
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 2px; font-size: 12px; font-weight: 500;
+  }
+  .sites > summary::-webkit-details-marker { display: none; }
+  .sites > summary:focus-visible {
+    outline: 2px solid var(--accent1); outline-offset: 2px; border-radius: 6px;
+  }
+  .chev {
+    color: var(--muted); font-size: 10px; width: 10px;
+    transition: transform 0.18s ease;
+  }
+  .sites[open] .chev { transform: rotate(90deg); }
+  .sites-title { flex: 1; }
+  .count { color: var(--muted); font-weight: 400; font-size: 11px; }
+  .site-list { list-style: none; padding: 0 2px 6px; display: grid; gap: 2px; }
+  .site-list li {
+    display: flex; align-items: center; gap: 10px;
+    padding: 5px 0;
+  }
+  .site-label { flex: 1; font-size: 12.5px; }
+  body.off .sites { opacity: 0.5; pointer-events: none; }
+
   footer {
     margin-top: 10px; padding-top: 8px;
     border-top: 1px solid var(--card);
@@ -101,8 +132,18 @@
     </div>
   </section>
 
+  <details class="sites" id="sitesPanel">
+    <summary>
+      <span class="chev" aria-hidden="true">&#x25B6;</span>
+      <span class="sites-title">Sites</span>
+      <span class="count" id="siteCount"></span>
+    </summary>
+    <ul class="site-list" id="siteList"></ul>
+  </details>
+
   <footer>Applies instantly to open chatbot tabs - no reload needed.</footer>
 
+  <script src="sites.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -35,11 +35,18 @@ earlier single-site version Chrome may ask you to re-approve access.
 ## On/off toggle
 
 Click the extension's toolbar icon (pin it via the puzzle-piece menu for
-one-click access) to open a small popup with a switch. Flipping it applies
-instantly to every open chatbot tab - no reload: off removes every stamped
-`dir` attribute and disarms the CSS in one frame, on restores both. The
-popup's Hebrew preview line demonstrates the fix live, and the choice is
-remembered across restarts (`chrome.storage.local`).
+one-click access) to open a small popup. The switch at the top is the master
+on/off; flipping it applies instantly to every open chatbot tab - no reload:
+off removes every stamped `dir` attribute and disarms the CSS in one frame,
+on restores both. The popup's Hebrew preview line demonstrates the fix live,
+and the choice is remembered across restarts (`chrome.storage.local`).
+
+Expand the "Sites" section for a per-site switch on each supported chatbot,
+so you can leave the fix on for the sites you want and off for the rest (for
+example, if a site already handles Hebrew well for you, or a selector drifts
+and misbehaves there). A site is active only when the master switch AND that
+site's switch are both on. Per-site changes also apply live to open tabs. The
+master switch off dims the whole list - nothing runs anywhere until it is on.
 
 ## How it works
 
@@ -61,25 +68,30 @@ never disagree. Code blocks and KaTeX/MathJax math are excluded from both
 layers and pinned hard-LTR so Hebrew comments never scramble code.
 
 The detection logic is identical on every site; only the message-container
-selectors differ. Those live in one place - the `SITES` table at the top of
-`rtl.js`, keyed by hostname - and `<main>` is the fallback whenever a site's
-listed selectors miss (a redesign, or a selector that was never right). The
-toggle works by gating: every CSS rule is prefixed with
-`html:not([data-ghrf-off])`, and turning the switch off sets that attribute
-and unstamps everything, returning the page to exactly what the site
-rendered.
+selectors differ. The supported-site list lives in one place - `sites.js`
+(`GHRF_SITES`), shared by both the content script and the popup so the
+stamper's scope and the popup's per-site toggles can never drift - and
+`<main>` is the fallback whenever a site's listed selectors miss (a redesign,
+or a selector that was never right). The master toggle works by gating: every
+CSS rule is prefixed with `html:not([data-ghrf-off])`, and switching off sets
+that attribute and unstamps everything, returning the page to exactly what
+the site rendered. Per-site switches persist in `chrome.storage.local.sites`
+(a site missing from that map defaults on); each tab activates only when the
+master flag and its own site flag are both on.
 
 ## Customization
 
 - Add another site: add its URL pattern to `content_scripts[0].matches` in
-  `manifest.json`, add a `{ host, scope }` row to the `SITES` table in
-  `rtl.js` (its message-container selectors), and if needed add that site's
-  message containers to the scope `:is(...)` lists in `rtl.css` rules 1 and
-  2, its composer to rule 3, and its code/math containers to rule 4. Then
-  hit "Reload" on the extension card. Even with no CSS edits the `<main>`
-  fallback usually does a passable job.
-- A site renamed its classes: update that host's row in the `SITES` table in
-  `rtl.js` and the matching entries in `rtl.css`. Prefer stable
+  `manifest.json`, add a `{ id, label, hosts, scope }` entry to `GHRF_SITES`
+  in `sites.js` (its message-container selectors; `id` is a stable persisted
+  key - never rename it), and if needed add that site's message containers to
+  the scope `:is(...)` lists in `rtl.css` rules 1 and 2, its composer to rule
+  3, and its code/math containers to rule 4. Then hit "Reload" on the
+  extension card. Even with no CSS edits the `<main>` fallback usually does a
+  passable job, and the new site appears in the popup's Sites list
+  automatically (defaulting on).
+- A site renamed its classes: update that site's `scope` in `GHRF_SITES`
+  (`sites.js`) and the matching entries in `rtl.css`. Prefer stable
   `data-*`/ARIA/custom-element hooks (e.g. ChatGPT's
   `data-message-author-role`, AI Studio's `ms-cmark-node`) over hashed
   utility classes - they churn far less. Until you do, the `<main>` fallback

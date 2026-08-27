@@ -36,7 +36,7 @@
         "https://chat.mistral.ai/*"
       ],
       "css": ["rtl.css"],
-      "js": ["rtl.js"],
+      "js": ["sites.js", "rtl.js"],
       "run_at": "document_idle"
     }
   ]

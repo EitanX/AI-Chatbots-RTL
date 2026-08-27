@@ -25,39 +25,31 @@
   // markers, column order follow the CONTAINER. Never add pre/textarea.
   var BLOCK_SELECTOR =
     "p, li, ul, ol, h1, h2, h3, h4, h5, h6, table, td, th, blockquote";
-  // Per-host message-container scopes. Detection/stamping is host-agnostic;
-  // only "where do the messages live" differs per site. Selectors were
-  // gathered from per-site RTL userscripts/extensions (2025-2026) and are
-  // NOT all verified against a live DOM - so FALLBACK_SCOPE (<main>, where
-  // every chat UI puts its conversation) is the resilience net when a site
-  // renames classes or a selector is wrong. The stamper never overwrites a
-  // site's own dir and only stamps Hebrew-majority blocks, so a wrong or
-  // too-broad scope degrades to a no-op rather than breaking the page.
-  // Update an entry here when a site changes (see README).
-  var SITES = [
-    { host: "gemini.google.com", scope: "message-content, .model-response-text, .markdown, user-query, .query-text" },
-    { host: "chatgpt.com", scope: "[data-message-author-role], .markdown, .prose" },
-    { host: "chat.openai.com", scope: "[data-message-author-role], .markdown, .prose" },
-    { host: "aistudio.google.com", scope: "ms-chat-turn, ms-cmark-node" },
-    { host: "claude.ai", scope: ".font-claude-message, [data-testid=\"user-message\"]" },
-    { host: "perplexity.ai", scope: "[id^=\"markdown-content-\"], .group\\/query" },
-    { host: "copilot.microsoft.com", scope: "[data-content=\"ai-message\"], [data-content=\"user-message\"]" },
-    { host: "grok.com", scope: ".response-content-markdown, .message-bubble" },
-    { host: "deepseek.com", scope: ".ds-markdown, .fbb737a4" },
-    { host: "mistral.ai", scope: "[data-message-author-role]" }
-  ];
+  // The supported-site table (id/label/hosts/scope) lives in sites.js, the
+  // single source of truth shared with the popup. It loads before this file
+  // (manifest content_scripts js: ["sites.js", "rtl.js"]) and shares the
+  // content script's global scope. Guard in case it ever fails to load.
+  var SITES = (typeof GHRF_SITES !== "undefined" && GHRF_SITES) || [];
   var FALLBACK_SCOPE = "main";
-  // Pick this host's scope (subdomain-tolerant); unknown host -> main only.
-  function scopeForHost() {
+  // Identify this tab's site (subdomain-tolerant); unknown -> null + <main>.
+  function siteForHost() {
     var h = location.hostname;
     for (var i = 0; i < SITES.length; i++) {
-      if (h === SITES[i].host || h.endsWith("." + SITES[i].host)) return SITES[i].scope;
+      var hosts = SITES[i].hosts;
+      for (var j = 0; j < hosts.length; j++) {
+        if (h === hosts[j] || h.endsWith("." + hosts[j])) return SITES[i];
+      }
     }
-    return FALLBACK_SCOPE;
+    return null;
   }
+  var CURRENT_SITE = siteForHost();
+  var SITE_ID = CURRENT_SITE ? CURRENT_SITE.id : null;
   // Containers to stamp inside. The composer is NOT stamped (editors wipe
-  // attrs on re-render; rtl.css covers it).
-  var SCOPE_SELECTOR = scopeForHost();
+  // attrs on re-render; rtl.css covers it). Selectors are NOT all verified
+  // against a live DOM; FALLBACK_SCOPE (<main>) is the resilience net, and
+  // the stamper only stamps Hebrew-majority blocks and never overwrites a
+  // site's own dir, so a wrong scope degrades to a no-op.
+  var SCOPE_SELECTOR = CURRENT_SITE ? CURRENT_SITE.scope : FALLBACK_SCOPE;
   // Never stamp inside these; their text is ignored too (code/math LTR).
   // Union across sites - harmless where a class is absent on a given host.
   var EXCLUDE_CLOSEST =
@@ -233,23 +225,40 @@
     // The observer stays connected: with !active, onMutations runs in
     // janitor-only mode to catch stamped nodes reattached while off.
     pending = new Set();
-    // Hand the page back exactly as Gemini rendered it.
+    // Hand the page back exactly as the site rendered it.
     unstampAll();
   }
 
-  function boot() {
-    // Until this async read lands the CSS baseline is briefly visible on
-    // a disabled install - milliseconds, and only when disabled.
-    chrome.storage.local.get({ enabled: true }, function (s) {
-      // Hard get() failure hands the callback undefined + lastError;
-      // fail toward the declared default (enabled) instead of throwing.
+  // Active on THIS tab = master {enabled} on AND this site not individually
+  // switched off in the {sites} map (a site missing from the map defaults on,
+  // so newly added sites need no migration). Unknown host (SITE_ID null) is
+  // governed by the master switch alone.
+  function computeActive(s) {
+    if (!s.enabled) return false;
+    if (SITE_ID && s.sites && s.sites[SITE_ID] === false) return false;
+    return true;
+  }
+  function applyState() {
+    // Until this async read lands the CSS baseline is briefly visible on a
+    // disabled install - milliseconds, and only when disabled. Re-read both
+    // keys every time: onChanged carries only the changed key, and the active
+    // decision needs master AND per-site together.
+    chrome.storage.local.get({ enabled: true, sites: {} }, function (s) {
+      // Hard get() failure hands the callback undefined + lastError; fail
+      // toward the declared default (active) instead of throwing.
       if (chrome.runtime.lastError || !s) { enable(); return; }
-      if (s.enabled) enable(); else disable();
+      if (computeActive(s)) enable(); else disable();
     });
-    // The popup writes {enabled}; react live in every open Gemini tab.
+  }
+  function boot() {
+    applyState(); // initial
+    // The popup writes {enabled} (master) and {sites} (per-site map); react
+    // live in every open tab. Ignore an orphaned context (post-reload) so a
+    // dead copy does not thrash the DOM.
     chrome.storage.onChanged.addListener(function (changes, area) {
-      if (area !== "local" || !changes.enabled) return;
-      if (changes.enabled.newValue) enable(); else disable();
+      if (area !== "local" || (!changes.enabled && !changes.sites)) return;
+      if (!(chrome.runtime && chrome.runtime.id)) return;
+      applyState();
     });
   }
 

@@ -1,34 +1,113 @@
 /*
-  Gemini Hebrew RTL Fix - popup.js
-  One flag, chrome.storage.local {enabled}. The content script in every
-  Gemini tab listens to storage.onChanged, so flipping the switch here
-  applies immediately - no messaging, no tab query, no reload.
+  Hebrew RTL Fix for AI Chats - popup.js
+  Two flags in chrome.storage.local:
+    enabled - master on/off (default true).
+    sites   - per-site map { <id>: false } for sites switched OFF; a site
+              missing from the map defaults ON (so new sites need no
+              migration). Site ids/labels come from sites.js (GHRF_SITES),
+              the same list the content script uses.
+  Content scripts in every open tab listen to storage.onChanged and apply
+  changes immediately - no messaging, no reload.
 */
 "use strict";
 
+var SITES = (typeof GHRF_SITES !== "undefined" && GHRF_SITES) || [];
+
 var toggle = document.getElementById("toggle");
 var heLine = document.getElementById("heLine");
+var siteList = document.getElementById("siteList");
+var siteCount = document.getElementById("siteCount");
 
-function render(on) {
-  document.body.classList.toggle("off", !on);
-  // The preview line demonstrates the actual artifact: under LTR the
-  // question mark strands on the wrong side of the Hebrew sentence.
-  heLine.setAttribute("dir", on ? "rtl" : "ltr");
+// Local mirror of storage; kept in sync by onChanged.
+var state = { enabled: true, sites: {} };
+
+function siteOn(id) {
+  return state.sites[id] !== false; // missing or true => on
 }
 
-chrome.storage.local.get({ enabled: true }, function (s) {
-  toggle.checked = s.enabled;
-  render(s.enabled);
-});
+function renderMaster() {
+  toggle.checked = state.enabled;
+  document.body.classList.toggle("off", !state.enabled);
+  // The preview line demonstrates the artifact: under LTR the question mark
+  // strands on the wrong side of the Hebrew sentence.
+  heLine.setAttribute("dir", state.enabled ? "rtl" : "ltr");
+}
+
+function renderCount() {
+  var on = 0;
+  for (var i = 0; i < SITES.length; i++) if (siteOn(SITES[i].id)) on++;
+  siteCount.textContent = on + " of " + SITES.length + " on";
+}
+
+// Build the per-site rows once from GHRF_SITES; wire each checkbox.
+function buildSiteList() {
+  for (var i = 0; i < SITES.length; i++) {
+    var site = SITES[i];
+    var li = document.createElement("li");
+
+    var label = document.createElement("span");
+    label.className = "site-label";
+    label.textContent = site.label;
+
+    var sw = document.createElement("label");
+    sw.className = "switch sm";
+    sw.setAttribute("aria-label", "Fix Hebrew on " + site.label);
+
+    var input = document.createElement("input");
+    input.type = "checkbox";
+    input.setAttribute("data-site", site.id);
+    input.checked = siteOn(site.id);
+    input.addEventListener("change", onSiteChange);
+
+    var track = document.createElement("span");
+    track.className = "track";
+    var knob = document.createElement("span");
+    knob.className = "knob";
+    track.appendChild(knob);
+
+    sw.appendChild(input);
+    sw.appendChild(track);
+    li.appendChild(label);
+    li.appendChild(sw);
+    siteList.appendChild(li);
+  }
+}
+
+function onSiteChange(e) {
+  var id = e.target.getAttribute("data-site");
+  state.sites[id] = e.target.checked; // store explicit true/false
+  chrome.storage.local.set({ sites: state.sites });
+  renderCount();
+}
 
 toggle.addEventListener("change", function () {
+  state.enabled = toggle.checked;
   chrome.storage.local.set({ enabled: toggle.checked });
-  render(toggle.checked);
+  renderMaster();
 });
 
-// Keep this popup honest if the flag changes elsewhere (another window).
+// Reflect the checkboxes' checked state from `state` (used after an external
+// change syncs in from another window).
+function syncSiteInputs() {
+  var inputs = siteList.querySelectorAll("input[data-site]");
+  for (var i = 0; i < inputs.length; i++) {
+    inputs[i].checked = siteOn(inputs[i].getAttribute("data-site"));
+  }
+}
+
+chrome.storage.local.get({ enabled: true, sites: {} }, function (s) {
+  if (!chrome.runtime.lastError && s) {
+    state.enabled = s.enabled;
+    state.sites = s.sites || {};
+  }
+  buildSiteList();
+  renderMaster();
+  renderCount();
+});
+
+// Keep this popup honest if a flag changes elsewhere (another window/popup).
 chrome.storage.onChanged.addListener(function (changes, area) {
-  if (area !== "local" || !changes.enabled) return;
-  toggle.checked = changes.enabled.newValue;
-  render(changes.enabled.newValue);
+  if (area !== "local") return;
+  if (changes.enabled) { state.enabled = changes.enabled.newValue; renderMaster(); }
+  if (changes.sites) { state.sites = changes.sites.newValue || {}; syncSiteInputs(); renderCount(); }
 });
