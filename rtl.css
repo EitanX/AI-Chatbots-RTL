@@ -1,102 +1,144 @@
 /*
-  Gemini Hebrew RTL Fix - rtl.css
+  Hebrew RTL Fix for AI Chats - rtl.css
 
-  Instant CSS-only baseline. This sheet is injected with the page, before
-  rtl.js runs, so Hebrew is readable from the first painted frame and the
-  fix keeps working even if the JS stamper ever breaks.
+  Instant CSS-only baseline, injected with the page before rtl.js runs, so
+  Hebrew is readable from the first painted frame and the fix keeps working
+  even if the JS stamper ever breaks.
 
   The trick: "unicode-bidi: plaintext" makes each block resolve its own
-  base direction from its first strong character (per bidi paragraph,
-  like dir="auto"), and "text-align: start" makes the visual alignment
-  follow that resolved direction. Hebrew blocks align right, English
-  blocks stay left, mixed answers get the right side per paragraph.
+  base direction from its first strong character (per bidi paragraph, like
+  dir="auto"), and "text-align: start" makes visual alignment follow that
+  resolved direction. Hebrew blocks align right, English blocks stay left,
+  mixed answers get the right side per paragraph.
 
-  On/off gate: every rule is prefixed with html:not([data-ghrf-off]).
-  When the popup toggle is off, rtl.js sets data-ghrf-off on <html> and
-  this whole sheet goes inert in one frame. (A disabled install may see
-  the baseline for a few ms on page load, until rtl.js reads the flag.)
+  Multi-site: this sheet is injected on every supported chatbot host. The
+  scope below is the UNION of those hosts' message containers - not a bare
+  <main> catch-all, which would also grab centered hero/empty-state
+  headings and composer-adjacent disclaimers that share the main landmark
+  but are not message text. A selector that matches nothing on a given
+  host is simply inert, so listing them all in one sheet is safe. Rule 2's
+  [data-ghrf] reinforcement below is what backs up a host whose containers
+  are missed or renamed, once rtl.js has actually stamped a block (see
+  rtl.js's <main> FALLBACK_SCOPE). The extension only runs on chat hosts
+  (manifest matches), never site-wide.
+
+  On/off gate: every rule is prefixed with html:not([data-ghrf-off]). When
+  the popup toggle is off, rtl.js sets data-ghrf-off on <html> and the whole
+  sheet goes inert in one frame.
 
   Why !important on the load-bearing declarations:
-  - Content-script CSS is author-origin and Blink does not guarantee
-    where the injected sheet lands relative to the page's own sheets,
-    so winning specificity ties without !important is not reliable.
-  - An explicit physical "text-align: left" anywhere (Quill's core.css
-    sets exactly that on the composer) silently defeats plaintext
-    alignment, and the site uses inline styles in places. Author
-    !important beats both.
+  - Content-script CSS is author-origin and Blink does not guarantee where
+    the injected sheet lands relative to the page's own sheets, so winning
+    specificity ties without !important is not reliable.
+  - Chat editors set explicit physical "text-align: left" (Quill's core.css
+    does exactly that), which silently defeats plaintext alignment, and
+    sites use inline styles in places. Author !important beats both.
 */
 
 /* -------------------------------------------------------------------
-   1. Model answers + user prompts (primary scope).
-      Containers confirmed current in 2026: <message-content
-      class="model-response-text"> holding div.markdown with the
-      rendered p/ul/ol/table, and <user-query> holding .query-text
-      paragraphs. Custom-element names churn far less than class names,
-      so both forms are listed. The trailing :not() keeps us out of
-      code and math internals - per-line plaintext inside <pre> flips
-      Hebrew-comment lines fully right and breaks indentation.
+   1. Baseline alignment on message text blocks.
+      Scope = per-host message containers (see comments per site) - no bare
+      <main> catch-all here: <main> also holds centered hero/empty-state
+      headings and composer-adjacent disclaimers that are not message text,
+      and forcing text-align:start onto those clobbers their authored
+      centering regardless of language. Rule 2's [data-ghrf] reinforcement
+      is what backs up a host whose containers are missed (see rtl.js's
+      <main> FALLBACK_SCOPE) - it only ever touches elements rtl.js
+      actually stamped. Block list excludes code/math internals - per-line
+      plaintext inside <pre> would flip Hebrew-comment lines and break
+      indentation - and excludes th: its UA default is centered, so forcing
+      text-align:start would left-align every table header on every host
+      regardless of language; a genuinely Hebrew th still gets flipped once
+      rtl.js stamps it (rule 2 covers td and th alike). ul/ol/table are
+      handled by rtl.js (markers/columns need a real dir attribute), not
+      here.
+      Containers by site: Gemini (message-content / .model-response-text /
+      .markdown / user-query / .query-text), ChatGPT + Mistral
+      ([data-message-author-role] / .prose), AI Studio (ms-chat-turn /
+      ms-cmark-node), Claude (.font-claude-message / [data-testid=
+      "user-message"]), Perplexity ([id^="markdown-content-"] / .group/query),
+      Copilot ([data-content="ai-message"|"user-message"]), Grok
+      (.response-content-markdown / .message-bubble), DeepSeek (.ds-markdown /
+      .fbb737a4).
    ------------------------------------------------------------------- */
-html:not([data-ghrf-off]) :is(message-content, .model-response-text, .markdown, .markdown-main-panel, user-query, .query-text)
-  :is(p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote):not(:is(pre, code, code-block, .code-block, .katex, [data-math]) *) {
+html:not([data-ghrf-off])
+  :is(message-content, .model-response-text, .markdown, .markdown-main-panel, user-query, .query-text, [data-message-author-role], .prose, ms-chat-turn, ms-cmark-node, .font-claude-message, [data-testid="user-message"], [id^="markdown-content-"], .group\/query, [data-content="ai-message"], [data-content="user-message"], .response-content-markdown, .message-bubble, .ds-markdown, .fbb737a4)
+  :is(p, li, h1, h2, h3, h4, h5, h6, td, blockquote):not(:is(pre, code, code-block, .code-block, .md-code-block, .katex, .katex-display, .math-block, .math-inline, [data-math], mjx-container, .MathJax) *) {
   text-align: start !important;
 }
 
-/* plaintext is the pre-JS / mid-stream baseline ONLY: once a block has
-   a real dir attribute (rtl.js stamps explicit rtl/ltr; the site's own
-   dir also counts), the attribute is authoritative and plaintext must
-   not fight it - text-align: start above then follows the stamped
-   direction, so the two layers can never resolve differently. */
-html:not([data-ghrf-off]) :is(message-content, .model-response-text, .markdown, .markdown-main-panel, user-query, .query-text)
-  :is(p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote):not(:is(pre, code, code-block, .code-block, .katex, [data-math]) *):not([dir]) {
+/* plaintext is the pre-JS / mid-stream baseline ONLY: once a block has a
+   real dir attribute (rtl.js stamps explicit rtl/ltr; the site's own dir
+   also counts), the attribute is authoritative and plaintext must not fight
+   it - text-align: start above then follows the stamped direction, so the
+   two layers can never resolve differently. Container list must stay in
+   sync with rule 1 above (both omit the bare <main> catch-all for the same
+   reason).
+   The container union is wrapped in :where() (zero specificity) ON PURPOSE:
+   the direction-context refinements below (rules 5 and 5b) must be able to
+   override this plaintext with unicode-bidi:isolate for no-strong-character
+   cells/items that would otherwise auto-resolve LTR and detach from their
+   RTL siblings. If this were :is() (adding a class column) those refinements
+   would lose the specificity contest and a digit-only <li>/<td> inside an
+   RTL list/table would hug the wrong edge. plaintext keeps !important, so it
+   still beats the site's own non-important text styles regardless. */
+html:not([data-ghrf-off])
+  :where(message-content, .model-response-text, .markdown, .markdown-main-panel, user-query, .query-text, [data-message-author-role], .prose, ms-chat-turn, ms-cmark-node, .font-claude-message, [data-testid="user-message"], [id^="markdown-content-"], .group\/query, [data-content="ai-message"], [data-content="user-message"], .response-content-markdown, .message-bubble, .ds-markdown, .fbb737a4)
+  :is(p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote):not(:is(pre, code, code-block, .code-block, .md-code-block, .katex, .katex-display, .math-block, .math-inline, [data-math], mjx-container, .MathJax) *):not([dir]) {
   unicode-bidi: plaintext !important;
 }
 
 /* -------------------------------------------------------------------
-   2. Fallback scope: the page's <main> landmark.
-      If Google renames every class and element above, the chat surface
-      still lives inside <main>. plaintext + start is a no-op on
-      pure-English blocks (start = left when the block resolves LTR),
-      so casting this wider net is safe.
+   2. Reinforce alignment on any block rtl.js actually stamped.
+      Host-agnostic: [data-ghrf] exists only where our stamper put it, so
+      this is safe everywhere and covers sites whose messages sit OUTSIDE
+      <main> and whose CSS forces text-align:left on message paragraphs
+      (the container scope above would miss them, but the stamp does not).
    ------------------------------------------------------------------- */
-html:not([data-ghrf-off]) main :is(p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote):not(:is(pre, code, code-block, .code-block, .katex, [data-math]) *) {
-  text-align: start !important;
-}
-
-html:not([data-ghrf-off]) main :is(p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote):not(:is(pre, code, code-block, .code-block, .katex, [data-math]) *):not([dir]) {
-  unicode-bidi: plaintext !important;
-}
-
-/* -------------------------------------------------------------------
-   3. Composer (Quill editor: input-area-v2 > rich-textarea >
-      div.ql-editor[contenteditable][role=textbox] with <p> children).
-      Quill's core.css sets .ql-editor { text-align: left }, which
-      defeats plaintext alignment - the editor must be forced back to
-      "start". CSS-only here on purpose: Quill recreates its <p> nodes
-      on every Delta re-render (send/clear/undo), wiping any stamped
-      dir attribute, but a stylesheet cannot be wiped. The bare
-      div[role="textbox"] form is the rename-proof fallback.
-   ------------------------------------------------------------------- */
-html:not([data-ghrf-off]) :is(input-area-v2, rich-textarea, .ql-container) .ql-editor,
-html:not([data-ghrf-off]) div[role="textbox"][contenteditable="true"] {
-  text-align: start !important;
-}
-
-html:not([data-ghrf-off]) :is(input-area-v2, rich-textarea, .ql-container) .ql-editor p,
-html:not([data-ghrf-off]) div[role="textbox"][contenteditable="true"] p {
-  unicode-bidi: plaintext !important;
+html:not([data-ghrf-off]) [data-ghrf] {
   text-align: start !important;
 }
 
 /* -------------------------------------------------------------------
-   4. Keep code and math as hard-LTR islands.
-      A dir="rtl" stamped by rtl.js on an ancestor block leaks
-      direction:rtl into nested code, and plaintext must never apply
-      per line inside code. This counter-rule pins Gemini's
-      <code-block> internals and KaTeX output to clean LTR no matter
-      what direction the surrounding answer resolved. text-align on
-      inline <code> is inert but harmless.
+   3. Composers. Each site's input, forced back to "start" so Hebrew input
+      aligns right (chat editors hard-set text-align:left). plaintext gives
+      per-paragraph / per-line auto direction. CSS-only on purpose: rich
+      editors (Quill, ProseMirror) recreate their nodes on re-render and
+      wipe any stamped dir attribute, but a stylesheet cannot be wiped.
+      The three plain-id composers (#chat-input, #ask-input, #userInput)
+      are qualified with :is(textarea, [contenteditable]): those ids are
+      short and generic, this sheet runs on all 9 hosts at once, and a
+      same-named but unrelated static element on one of the OTHER 8 hosts
+      (a settings field, a third-party support-chat widget) would otherwise
+      match too - a real composer is always a textarea or a contenteditable
+      node, an unrelated static div is neither.
+      By site: Gemini (.ql-editor in input-area-v2 / rich-textarea),
+      ChatGPT (#prompt-textarea, a ProseMirror div), Claude + Mistral
+      (.ProseMirror), DeepSeek (#chat-input textarea), Perplexity
+      (#ask-input), Copilot (#userInput). AI Studio's composer is a plain
+      <textarea> with no stable hook - left to per-line browser default;
+      see README if you want to add it.
    ------------------------------------------------------------------- */
-html:not([data-ghrf-off]) :is(pre, code, code-block, .code-block, .katex, .math-block, .math-inline, [data-math]) {
+html:not([data-ghrf-off])
+  :is(.ql-editor, .ProseMirror[contenteditable="true"], div[role="textbox"][contenteditable="true"], #prompt-textarea, #chat-input:is(textarea, [contenteditable]), #ask-input:is(textarea, [contenteditable]), #userInput:is(textarea, [contenteditable]), textarea[data-testid="composer-input"]) {
+  unicode-bidi: plaintext !important;
+  text-align: start !important;
+}
+html:not([data-ghrf-off])
+  :is(.ql-editor, .ProseMirror[contenteditable="true"], div[role="textbox"][contenteditable="true"], #prompt-textarea) p {
+  unicode-bidi: plaintext !important;
+  text-align: start !important;
+}
+
+/* -------------------------------------------------------------------
+   4. Keep code and math as hard-LTR islands on every host. A dir="rtl"
+      stamped on an ancestor block leaks direction:rtl into nested code, and
+      plaintext must never apply per line inside code. This pins code-block
+      internals and math (KaTeX / MathJax) to clean LTR regardless of the
+      surrounding answer's direction.
+   ------------------------------------------------------------------- */
+html:not([data-ghrf-off])
+  :is(pre, code, code-block, .code-block, .md-code-block, .katex, .katex-display, .math-block, .math-inline, [data-math], mjx-container, .MathJax) {
   direction: ltr !important;
   unicode-bidi: isolate !important;
   text-align: left !important;
@@ -104,28 +146,43 @@ html:not([data-ghrf-off]) :is(pre, code, code-block, .code-block, .katex, .math-
 
 /* -------------------------------------------------------------------
    5. RTL tables: a digits-only cell has no strong character, so under
-      plaintext it resolves LTR and left-aligns while the Hebrew cells
-      in the same column right-align (ragged columns). rtl.js leaves
-      such cells unstamped; inside a table stamped dir="rtl", drop
-      plaintext so they follow the table's direction (start = right).
-      The extra :not([dir]) on the plaintext rules above keeps this
-      rule's specificity strictly higher than theirs.
+      plaintext it resolves LTR and left-aligns while Hebrew cells in the
+      same column right-align (ragged columns). rtl.js leaves such cells
+      unstamped; inside a table stamped dir="rtl" (ours, or the site's own),
+      drop plaintext so they follow the table's direction (start = right).
+      Host-agnostic via the stamped dir - no container scope needed.
    ------------------------------------------------------------------- */
-html:not([data-ghrf-off]) :is(message-content, .model-response-text, .markdown, .markdown-main-panel, user-query, .query-text, main)
-  table:dir(rtl) :is(td, th):not([dir]) {
+html:not([data-ghrf-off]) table[dir="rtl"] :is(td, th):not([dir]) {
   unicode-bidi: isolate !important;
 }
 
 /* -------------------------------------------------------------------
-   6. Mirror the blockquote bar. Markdown renderers (Gemini included)
-      draw the quote bar with physical border-left/padding-left, which
-      leaves the bar on the wrong (left) side of a right-aligned Hebrew
-      quote. Once rtl.js stamps dir="rtl", move it to the inline-start
-      (right) edge. 4px/1em approximate Gemini's own values; color-mix
-      on currentColor stays theme-neutral in light and dark.
+   5b. Same ragged-edge problem, two more shapes: a digits/symbols-only
+       <li> in an RTL-stamped list (rtl.js leaves it unstamped, same as a
+       table cell above, since digits carry no strong character), and any
+       no-strong-char block sitting directly under a document whose root
+       the SITE itself marks dir="rtl" (e.g. Copilot's Hebrew UI locale -
+       no rtl.js stamp involved at all). Both would otherwise fall back to
+       plaintext's LTR default and visibly detach from their RTL siblings;
+       dropping plaintext here makes them follow the ambient direction
+       instead, same fix as rule 5.
    ------------------------------------------------------------------- */
-html:not([data-ghrf-off]) :is(message-content, .model-response-text, .markdown, .markdown-main-panel, user-query, .query-text, main)
-  blockquote:dir(rtl) {
+html:not([data-ghrf-off]) :is(ul, ol)[dir="rtl"] li:not([dir]) {
+  unicode-bidi: isolate !important;
+}
+html:not([data-ghrf-off])[dir="rtl"] :is(p, li, h1, h2, h3, h4, h5, h6, blockquote):not([dir]) {
+  unicode-bidi: isolate !important;
+}
+
+/* -------------------------------------------------------------------
+   6. Mirror the blockquote bar. Markdown renderers draw the quote bar with
+      physical border-left/padding-left, which leaves it on the wrong (left)
+      side of a right-aligned Hebrew quote. Once a blockquote carries
+      dir="rtl", move it to the inline-start (right) edge. Host-agnostic via
+      the stamped dir. 4px/1em approximate typical values; color-mix on
+      currentColor stays theme-neutral in light and dark.
+   ------------------------------------------------------------------- */
+html:not([data-ghrf-off]) blockquote[dir="rtl"] {
   border-left: 0 !important;
   padding-left: 0 !important;
   border-inline-start: 4px solid color-mix(in srgb, currentColor 30%, transparent) !important;

@@ -1,5 +1,7 @@
 /*
-  Gemini Hebrew RTL Fix - rtl.js
+  Hebrew RTL Fix for AI Chats - rtl.js
+  Runs on several chatbot hosts (see manifest + the SITES table below). The
+  detection is host-agnostic; only the message-container scope is per-site.
   Stamps an EXPLICIT dir="rtl"/"ltr" decided from each block's own text;
   rtl.css defers to [dir] blocks, so the two layers always agree. CSS
   cannot move list markers, table columns, or the blockquote bar, and
@@ -9,7 +11,7 @@
 
   On/off: the popup writes {enabled} to chrome.storage.local. Disabling
   removes every stamp and sets data-ghrf-off on <html>, which gates every
-  rtl.css rule - the page returns to exactly what Gemini rendered, live,
+  rtl.css rule - the page returns to exactly what the site rendered, live,
   no reload. Re-enabling reverses both, also live.
 */
 (function () {
@@ -23,14 +25,43 @@
   // markers, column order follow the CONTAINER. Never add pre/textarea.
   var BLOCK_SELECTOR =
     "p, li, ul, ol, h1, h2, h3, h4, h5, h6, table, td, th, blockquote";
-  // Containers to stamp inside; <main> is the everything-renamed fallback.
-  // The composer is NOT stamped (Quill wipes attrs; rtl.css covers it).
-  var SCOPE_SELECTOR =
-    "message-content, .model-response-text, .markdown, user-query, .query-text";
+  // Per-host message-container scopes. Detection/stamping is host-agnostic;
+  // only "where do the messages live" differs per site. Selectors were
+  // gathered from per-site RTL userscripts/extensions (2025-2026) and are
+  // NOT all verified against a live DOM - so FALLBACK_SCOPE (<main>, where
+  // every chat UI puts its conversation) is the resilience net when a site
+  // renames classes or a selector is wrong. The stamper never overwrites a
+  // site's own dir and only stamps Hebrew-majority blocks, so a wrong or
+  // too-broad scope degrades to a no-op rather than breaking the page.
+  // Update an entry here when a site changes (see README).
+  var SITES = [
+    { host: "gemini.google.com", scope: "message-content, .model-response-text, .markdown, user-query, .query-text" },
+    { host: "chatgpt.com", scope: "[data-message-author-role], .markdown, .prose" },
+    { host: "chat.openai.com", scope: "[data-message-author-role], .markdown, .prose" },
+    { host: "aistudio.google.com", scope: "ms-chat-turn, ms-cmark-node" },
+    { host: "claude.ai", scope: ".font-claude-message, [data-testid=\"user-message\"]" },
+    { host: "perplexity.ai", scope: "[id^=\"markdown-content-\"], .group\\/query" },
+    { host: "copilot.microsoft.com", scope: "[data-content=\"ai-message\"], [data-content=\"user-message\"]" },
+    { host: "grok.com", scope: ".response-content-markdown, .message-bubble" },
+    { host: "deepseek.com", scope: ".ds-markdown, .fbb737a4" },
+    { host: "mistral.ai", scope: "[data-message-author-role]" }
+  ];
   var FALLBACK_SCOPE = "main";
+  // Pick this host's scope (subdomain-tolerant); unknown host -> main only.
+  function scopeForHost() {
+    var h = location.hostname;
+    for (var i = 0; i < SITES.length; i++) {
+      if (h === SITES[i].host || h.endsWith("." + SITES[i].host)) return SITES[i].scope;
+    }
+    return FALLBACK_SCOPE;
+  }
+  // Containers to stamp inside. The composer is NOT stamped (editors wipe
+  // attrs on re-render; rtl.css covers it).
+  var SCOPE_SELECTOR = scopeForHost();
   // Never stamp inside these; their text is ignored too (code/math LTR).
+  // Union across sites - harmless where a class is absent on a given host.
   var EXCLUDE_CLOSEST =
-    "pre, code, code-block, .code-block, .katex, .math-block, .math-inline, [data-math]";
+    "pre, code, code-block, .code-block, .md-code-block, .katex, .katex-display, .math-block, .math-inline, [data-math], mjx-container, .MathJax";
 
   // Strong-direction characters; digits/punctuation are bidi-weak.
   var RTL_CHARS = /[\u0590-\u08FF\u200F\uFB1D-\uFDFD\uFE70-\uFEFC]/g;
