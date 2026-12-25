@@ -135,13 +135,26 @@ html:not([data-ghrf-off])
       stamped on an ancestor block leaks direction:rtl into nested code, and
       plaintext must never apply per line inside code. This pins code-block
       internals and math (KaTeX / MathJax) to clean LTR regardless of the
-      surrounding answer's direction.
+      surrounding answer's direction; inline math stays an isolated LTR run
+      inside the Hebrew sentence. Code blocks align left, display math
+      stays centered.
    ------------------------------------------------------------------- */
 html:not([data-ghrf-off])
   :is(pre, code, code-block, .code-block, .md-code-block, .katex, .katex-display, .math-block, .math-inline, [data-math], mjx-container, .MathJax) {
   direction: ltr !important;
   unicode-bidi: isolate !important;
+}
+/* Code reads from the left edge. Math must NOT get this: forcing
+   text-align:left on display math shoved every centered equation in a
+   Hebrew answer to the left edge. */
+html:not([data-ghrf-off]) :is(pre, code-block, .code-block, .md-code-block) {
   text-align: left !important;
+}
+/* Display math is centered (KaTeX's own default), whatever direction the
+   surrounding answer was stamped - inherited text-align:start from an RTL
+   ancestor would otherwise push it to the right edge. */
+html:not([data-ghrf-off]) :is(.katex-display, .math-block, mjx-container[display="true"]) {
+  text-align: center !important;
 }
 
 /* -------------------------------------------------------------------

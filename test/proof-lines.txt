@@ -1,0 +1,26 @@
+שאלה 1
+א. הוכחת $C^U \preceq C^V$
+נתון כי $U \subseteq V$ ו־$C \neq \emptyset$. לכן ניתן לכתוב $V = U \cup (V \setminus U)$ כאשר $U \cap (V \setminus U) = \emptyset$.
+לפי חוקי חשבון העוצמות (פירוק מעריך של איחוד זר למכפלה):
+$$C^V = C^{U \cup (V \setminus U)} = C^U \cdot C^{V \setminus U}.$$
+מכיוון ש־$C \neq \emptyset$, קיימת לפחות פונקציה אחת $f : V \setminus U \to C$ (למשל הפונקציה הקבועה $f(x) = c_0$ עבור $c_0 \in C$ קבוע), ולכן $C^{V \setminus U} \neq \emptyset$, כלומר $\vert{}C^{V \setminus U}\vert{} \ge 1$.
+כעת נשתמש במונוטוניות של כפל עוצמות: מכיוון ש־$1 \preceq \vert{}C^{V \setminus U}\vert{}$, מתקיים
+$$C^U = C^U \cdot 1 \preceq C^U \cdot C^{V \setminus U} = C^V.$$
+(לחלופין, ב־ZFC: ניתן גם לנמק ישירות ש־$C^V$ אינה ריקה, ואם $C^U \neq \emptyset$ אז מתקיים $C^U \preceq C^U \cdot C^{V \setminus U} = C^V$.)
+ב. הוכחת $C^A \preceq D^B$
+נתון כי $A \preceq B$, $C \preceq D$ ו־$C \neq \emptyset$.
+מונוטוניות של העלאה בחזקה לפי הבסיס: מכיוון ש־$C \preceq D$, מתקיים
+$$C^A \preceq D^A.$$
+מונוטוניות של העלאה בחזקה לפי המעריך (מסעיף א'): מכיוון ש־$A \preceq B$ (כלומר קיימת פונקציה חד־חד־ערכית $f : A \to B$, ולכן $A$ שקול עוצמה לתת־קבוצה $U = f[A] \subseteq B$) ו־$D \neq \emptyset$ (שכן $C \neq \emptyset$ ו־$C \preceq D$), מתקיים מסעיף א':
+$$D^A \cong D^{f[A]} \preceq D^B.$$
+מטרנזיטיביות של $\preceq$ נובע:
+$$C^A \preceq D^A \preceq D^B \implies C^A \preceq D^B.$$
+ג. דוגמה נגדית להשמטת $C \neq \emptyset$
+ניקח:
+$C = \emptyset$, $D = \{0\}$ (כך ש־$C \preceq D$),
+$A = \{0\}$, $B = \emptyset$ (כך ש־$A \preceq B$).
+נבדוק את שני הצדדים:
+$C^A = \emptyset^{\{0\}} = \emptyset$ (אין פונקציה מ־$\{0\}$ ל־$\emptyset$).
+$D^B = \{0\}^{\emptyset} = \{\emptyset\}$ (קיימת פונקציה ריקה אחת, ולכן עוצמתה $1$).
+מכיוון ש־$\emptyset \prec \{\emptyset\}$, הטענה $C^A \preceq D^B$ אינה מתקיימת.
+(הערה: שים לב שגם מעבר סעיף א' נשבר כאן עבור $C = \emptyset$ כאשר $U = \emptyset$ ו־$V = \{0\}$: $\emptyset^\emptyset = \{\emptyset\}$ בעוד $\emptyset^{\{0\}} = \emptyset$, ולכן $\emptyset^U \not\preceq \emptyset^V$.)

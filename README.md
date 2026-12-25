@@ -17,9 +17,10 @@ Gemini, ChatGPT, Google AI Studio, Claude, Perplexity, Microsoft Copilot,
 DeepSeek, Grok, and Mistral (Le Chat). Gemini is the most thoroughly
 verified; the others use best-effort selectors gathered from research, so
 if a site is only partly fixed see Customization below - the design fails
-safe (it only ever right-aligns blocks that actually contain Hebrew, and
-never overrides a direction the site sets itself, so a wrong selector does
-nothing rather than breaking the page).
+safe (it only ever right-aligns blocks that actually contain Hebrew). On top
+of the per-site selectors, every text containing Hebrew anywhere on the page
+is found directly and its block is stamped, so a renamed or wrongly guessed
+selector no longer leaves Hebrew unfixed.
 
 ## Install
 
@@ -96,12 +97,45 @@ Bidi is full of traps, so the direction decision is deliberately careful:
   their direction from their items/cells.
 - Numbers, dates, and inline code keep their internal left-to-right order
   inside Hebrew text.
+- The vote counts WORDS, not letters. Hebrew words are short (no vowels,
+  prefixes like ב/ל/ו glued on) and English terms are long, so a letter count
+  flipped ordinary Hebrew tech sentences ("השתמש ב-React Native עם Expo")
+  to LTR. Hebrew wins at 30% of the words.
+- Math: one-letter Latin runs (x, f, a, b) are variables, not English, and
+  do not vote; neither does raw LaTeX shown before KaTeX renders it
+  (`$...$`, `\(...\)`, `\frac` ...). Rendered math is excluded entirely,
+  inline math is an isolated LTR run inside the Hebrew sentence, and
+  display equations stay centered.
+- On a Hebrew-UI page (site root `dir="rtl"`), English blocks are stamped an
+  explicit `dir="ltr"`, so English lists keep their bullets on the left. An
+  English item inside a Hebrew list keeps the list's (right) side.
+- Streamed text that grows in place is re-decided as it changes, not only
+  when new nodes arrive.
 
-Known limitation: while you are TYPING a mostly-Hebrew message that starts
-with an English word, the input box may show it left-to-right until you send
-it (the sent message renders correctly). The composer is styled with CSS
-only, on purpose, to avoid fighting the sites' rich-text editors; the sent
-bubble always gets the full treatment.
+- The rule, in short: a line whose first real word is Hebrew is RTL; a line
+  that opens with English or a formula is RTL when at least 30% of its words
+  are Hebrew. Math, URLs and one-letter variables never count. A Hebrew line
+  overrides the site's own `dir` (Google uses `dir="auto"`, which gets
+  "React מאפשר..." wrong); the site's value is restored when switched off.
+  English lines and the site's flex/grid UI are never touched.
+
+Tests: `test/webkit-harness.mjs` loads the real extension files into a mock
+Gemini answer in WebKit and checks directions and alignment (see its header
+for how to run it).
+
+- Raw LaTeX in your own sent Gemini messages (Gemini does not render math
+  there): each `$...$` / `\(...\)` is wrapped in an invisible LTR isolate
+  span, so "נתון כי $A \preceq B$, $C \preceq D$" keeps its formulas in
+  right-to-left reading order instead of merging them into one reversed LTR
+  run. Text content and copy/paste are unchanged; switching off unwraps.
+  Only static sent messages get this (the `rawMath` scope in `sites.js`),
+  never streaming answers.
+- The composer gets the same per-line word vote while you type, written as
+  nth-child rules into the extension's own `<style>` (the editor's DOM is
+  never touched), so a line that opens with a formula or an English word
+  still types right-to-left. Remaining limitation: in the composer, raw
+  formulas separated only by commas can still show swapped until you send
+  (fixing that would mean editing the editor's own nodes).
 
 ## Customization
 

@@ -16,12 +16,16 @@
             covered by manifest content_scripts matches.
     scope - message-container selectors the stamper looks inside; <main> is
             rtl.js's fallback when these miss (a redesign or a wrong guess).
+    rawMath - optional: containers whose text shows RAW LaTeX ($...$) and is
+            static once rendered (sent user messages). rtl.js wraps each
+            formula in an LTR isolate there so comma-separated formulas keep
+            their order in a Hebrew line. Never point it at streaming answers.
 
   Only Gemini's selectors are verified against a live DOM; the rest are
   best-effort from RTL userscripts/extensions (2025-2026). See README.
 */
 var GHRF_SITES = [
-  { id: "gemini", label: "Gemini", hosts: ["gemini.google.com"], scope: "message-content, .model-response-text, .markdown, user-query, .query-text" },
+  { id: "gemini", label: "Gemini", hosts: ["gemini.google.com"], scope: "message-content, .model-response-text, .markdown, user-query, .query-text", rawMath: "user-query" },
   { id: "chatgpt", label: "ChatGPT", hosts: ["chatgpt.com", "chat.openai.com"], scope: "[data-message-author-role], .markdown, .prose" },
   { id: "aistudio", label: "Google AI Studio", hosts: ["aistudio.google.com"], scope: "ms-chat-turn, ms-cmark-node" },
   { id: "claude", label: "Claude", hosts: ["claude.ai"], scope: ".font-claude-message, [data-testid=\"user-message\"]" },
